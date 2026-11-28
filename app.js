@@ -303,9 +303,40 @@ const EVENT_GIFTS={
 };
 
 // イベントのON/OFFとは独立したシーズン限定ギフト
+// startDate / endDate は日本時間のカレンダー日付。終了日当日までは表示する。
 const SEASON_GIFTS=[
-  {name:'ハロウィンナイト',coin:1000,season:'10月限定'}
+  {name:'ハロウィンナイト',coin:1000,season:'10月限定',startDate:'2026-10-01',endDate:'2026-10-31'},
+  {name:'クリスマスツリー',coin:5,season:'クリスマス限定',startDate:'2026-11-27',endDate:'2026-12-25'},
+  {name:'雪だるま',coin:5,season:'クリスマス限定',startDate:'2026-11-27',endDate:'2026-12-25'},
+  {name:'クリスマスリース',coin:1000,season:'クリスマス限定',startDate:'2026-11-27',endDate:'2026-12-25'}
 ];
+
+// ブラウザのローカル日付で表示期間を判定する（終了日も表示対象）。
+function localDateKey(date=new Date()){
+  const y=date.getFullYear();
+  const m=String(date.getMonth()+1).padStart(2,'0');
+  const d=String(date.getDate()).padStart(2,'0');
+  return `${y}-${m}-${d}`;
+}
+
+function seasonGiftConfig(gift){
+  return SEASON_GIFTS.find(g=>
+    g.name===gift.name&&Number(g.coin)===Number(gift.coin)
+  );
+}
+
+function isSeasonGiftActive(gift){
+  const config=seasonGiftConfig(gift);
+  if(!config)return false;
+  const today=localDateKey();
+  return today>=config.startDate&&today<=config.endDate;
+}
+
+function activeSeasonGifts(){
+  return state.gifts.filter(g=>
+    g.source==='season'&&isSeasonGiftActive(g)
+  );
+}
 
 const EVENT_KEYS=Object.keys(EVENT_GIFTS);
 
@@ -1316,7 +1347,7 @@ function gift(){
         state.eventGiftSettings[g.id]!==false
     );
 
-  const seasonGifts=state.gifts.filter(g=>g.source==='season');
+  const seasonGifts=activeSeasonGifts();
 
   const allSelected=[
     ...official,
@@ -1417,7 +1448,7 @@ function saveGiftCollectionGoals(goals){
 }
 function giftCollectionPage(){
   const goals=getGiftCollectionGoals();
-  const enabled=state.gifts.filter(g=>g.source!=='origift');
+  const enabled=state.gifts.filter(g=>g.source!=='origift'&&(g.source!=='season'||isSeasonGiftActive(g)));
   const mascotNames=[...new Set(enabled.map(g=>g.mascot).filter(Boolean))];
   const rows=goals.map((goal,index)=>{
     let goalGifts=[];
@@ -1457,7 +1488,7 @@ function giftCollectionPage(){
   </div>`;
 }
 function addGiftCollectionGoal(){
-  const gifts=state.gifts.filter(g=>g.source!=='origift');
+  const gifts=state.gifts.filter(g=>g.source!=='origift'&&(g.source!=='season'||isSeasonGiftActive(g)));
   if(!gifts.length){toast('ギフトデータがありません');return;}
   const m=modal(`<div class="section-head"><h2>🎯 集める目標を追加</h2><button class="iconbtn" id="closeCollectionModal">×</button></div>
     <div class="form"><label>集め方</label><select id="collectionType"><option value="gift">特定のギフト</option><option value="multi">複数のギフトを合算</option><option value="mascot">ケモずを集める（種類問わず合算）</option></select>
@@ -1491,18 +1522,22 @@ function addGiftCollectionGoal(){
 }
 
 function giftSeasonGroup(){
-  const gs=state.gifts.filter(g=>g.source==='season');
+  const gs=activeSeasonGifts();
   if(!gs.length)return '';
+  const config=seasonGiftConfig(gs[0]);
+  const dates=config
+    ? `${config.startDate.slice(5).replace('-','/')}〜${config.endDate.slice(5).replace('-','/')}`
+    : '';
   return `
     <div class="event-group">
       <div class="coin-head">
         <div>
-          <div class="coin-title">🎃 シーズンギフト</div>
+          <div class="coin-title">🎄 シーズンギフト</div>
           <p class="top-note">イベント設定とは別枠の期間限定ギフト</p>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
           <button type="button" class="danger" data-reset-gift="${gs[0].id}">リセット</button>
-          <span class="pill">10月限定</span>
+          <span class="pill">${esc(config?.season||'期間限定')} ${esc(dates)}</span>
         </div>
       </div>
       ${summaryHtml(giftTypeSummary(gs))}
@@ -1771,7 +1806,7 @@ function giftButtons(gs){
           g=>`
             <div class="gift-card ${Number(state.giftCounts[g.id]||0)>0?'is-achieved':'is-unachieved'}" style="display:flex;flex-direction:column;gap:8px;min-width:0">
               <span class="gift-status">${Number(state.giftCounts[g.id]||0)>0?'達成済み':'未達成'}</span>
-              <strong class="gift-title" title="${esc(giftDisplayName(g))}">${esc(g.source==='season' ? `${giftDisplayName(g)}（${Number(g.coin)}c）` : giftDisplayName(g))}</strong>
+              <strong class="gift-title ${g.source==='season'?'season-gift-title':''}" title="${esc(giftDisplayName(g))}" ${g.source==='season'?'style="display:flex!important;flex-direction:column;align-items:center;justify-content:center;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.25!important;gap:2px"':''}>${g.source==='season'?`<span>${esc(giftDisplayName(g))}</span><small style="display:block!important;font-size:.9em!important;font-weight:700;white-space:nowrap!important">（${Number(g.coin)}c）</small>`:esc(giftDisplayName(g))}</strong>
               ${giftImageSrc(g) ? `<img class="gift-card-image" src="${giftImageSrc(g)}" alt="${esc(giftDisplayName(g))}" loading="lazy" onerror="this.style.display='none'">` : ''}
               <div class="gift-count">${Number(state.giftCounts[g.id]||0)}個</div>
               <div class="gift-counter-controls" role="group" aria-label="${esc(giftDisplayName(g))}のカウント操作">
