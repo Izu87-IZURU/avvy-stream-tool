@@ -1216,7 +1216,7 @@ function auth(){
       style="text-align:center;"
     >
       <h2 style="color:var(--text,#222);">
-        ☁️ Avvyをはじめる
+        ☁️ 耐久カウントをはじめる
       </h2>
 
       <p
